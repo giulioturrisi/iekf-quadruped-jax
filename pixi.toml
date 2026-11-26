@@ -1,5 +1,5 @@
 [workspace]
-name = "iekf_quadruped_isaaclab_env"
+name = "iekf_quadruped_jax_env"
 platforms = [
   "linux-64",
   "linux-aarch64",  # Jetson (deploy only)
@@ -87,8 +87,8 @@ ros-lyrical-rosidl-generator-dds-idl = "*"
 ros-lyrical-plotjuggler-ros = "*"
 
 # ---------------------------------------------------------------------------
-# Dataset collection: Isaac Lab release from PyPI (lightweight, no Isaac Sim / Kit), with the locomotion tasks of
-# position-based-locomotion-isaaclab, cloned next to this repository
+# Dataset collection: Isaac Lab release from PyPI (lightweight, no Isaac Sim / Kit). The locomotion task package
+# (e.g. position_based_locomotion_isaaclab) must be installed separately, e.g. `pixi run -e train pip install -e <path>`
 # ---------------------------------------------------------------------------
 [feature.train]
 platforms = ["linux-64-glibc-2-35"]
@@ -100,7 +100,6 @@ setuptools = "<82"  # torch 2.11 requires setuptools<82
 
 [feature.train.pypi-dependencies]
 isaaclab = { version = "==3.0.0", extras = ["all", "wandb"] }
-position_based_locomotion_isaaclab = { path = "../position-based-locomotion-isaaclab/source/position_based_locomotion_isaaclab", editable = true }
 iekf-jax = { path = ".", editable = true }
 jax = { version = "*", extras = ["cuda13"] }
 mujoco-mjx = "*"
