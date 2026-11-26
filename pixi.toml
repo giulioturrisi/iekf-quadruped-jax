@@ -1,0 +1,122 @@
+[workspace]
+name = "iekf_quadruped_isaaclab_env"
+platforms = [
+  "linux-64",
+  "linux-aarch64",  # Jetson (deploy only)
+  # Apple Silicon (deploy only); robostack lyrical needs macOS >= 14
+  { name = "osx-arm64-14", platform = "osx-arm64", macos = "14.0" },
+  # Isaac Lab 3 Omniverse wheels are manylinux_2_35 (Ubuntu 22.04+)
+  { name = "linux-64-glibc-2-35", platform = "linux-64", glibc = "2.35" },
+]
+channels = ["conda-forge", "nvidia"]
+
+# ---------------------------------------------------------------------------
+# Deploy, IEKF and the training of its contact model (CoCo): ROS 2, MuJoCo/MJX, JAX
+# ---------------------------------------------------------------------------
+[feature.common]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64-14"]
+
+[feature.common.dependencies]
+pip = "*"
+python = "*"
+numpy = "*"
+compilers = "*"
+cmake = "*"
+pkg-config = "*"
+make = "*"
+ninja = "*"
+colcon-common-extensions = "*"
+catkin_tools = "*"
+rosdep = "*"
+tqdm = "*"
+gymnasium = "*"
+matplotlib = "*"
+pytest = "*"
+
+[feature.common.pypi-dependencies]
+readchar = "*"
+onnxruntime = "*"
+torch = "*"
+mujoco = "*"
+mujoco-mjx = "*"
+scipy = "*"
+wandb = "*"
+iekf-jax = { path = ".", editable = true }
+
+# JAX on the NVIDIA GPU (official CUDA 13 wheels, the CUDA of the torch wheels); it falls back to the CPU without a GPU.
+[feature.common.target.linux-64.dependencies]
+cuda-nvcc = "*"
+
+[feature.common.target.linux-64.pypi-dependencies]
+jax = { version = "*", extras = ["cuda13"] }
+
+[feature.common.target.linux-aarch64.pypi-dependencies]
+jax = { version = "*", extras = ["cuda13"] }
+
+[feature.common.target.osx-arm64.pypi-dependencies]
+jax = "*"
+
+[feature.common.activation.env]
+# Restrict DDS discovery to this machine. Each distro reads only one of the two:
+# humble -> ROS_LOCALHOST_ONLY; jazzy+/lyrical -> ROS_AUTOMATIC_DISCOVERY_RANGE
+# (ros_environment otherwise defaults it to SUBNET, i.e. the whole LAN).
+ROS_LOCALHOST_ONLY = "1"
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
+
+[feature.common.tasks]
+# The ROS 2 pytest plugins (launch_testing) break the collection: they are not needed by these tests.
+test-iekf = "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=. pytest -q iekf_jax/tests"
+pycompile-se = "python -m compileall -q iekf_jax"
+
+[feature.humble]
+channels = ["https://prefix.dev/robostack-humble"]
+
+[feature.humble.dependencies]
+ros-humble-desktop = "*"
+ros-humble-rmw-cyclonedds-cpp = "*"
+ros-humble-rosidl-generator-dds-idl = "*"
+ros-humble-plotjuggler-ros = "*"
+
+[feature.lyrical]
+channels = ["https://repo.prefix.dev/robostack-lyrical"]
+
+[feature.lyrical.dependencies]
+ros-lyrical-desktop = "*"
+ros-lyrical-rmw-cyclonedds-cpp = "*"
+ros-lyrical-rosidl-generator-dds-idl = "*"
+ros-lyrical-plotjuggler-ros = "*"
+
+# ---------------------------------------------------------------------------
+# Dataset collection: Isaac Lab release from PyPI (lightweight, no Isaac Sim / Kit), with the locomotion tasks of
+# position-based-locomotion-isaaclab, cloned next to this repository
+# ---------------------------------------------------------------------------
+[feature.train]
+platforms = ["linux-64-glibc-2-35"]
+
+[feature.train.dependencies]
+python = "3.12.*"
+pip = "*"
+setuptools = "<82"  # torch 2.11 requires setuptools<82
+
+[feature.train.pypi-dependencies]
+isaaclab = { version = "==3.0.0", extras = ["all", "wandb"] }
+position_based_locomotion_isaaclab = { path = "../position-based-locomotion-isaaclab/source/position_based_locomotion_isaaclab", editable = true }
+iekf-jax = { path = ".", editable = true }
+jax = { version = "*", extras = ["cuda13"] }
+mujoco-mjx = "*"
+
+[feature.train.pypi-options]
+extra-index-urls = ["https://pypi.nvidia.com", "https://download.pytorch.org/whl/cu130"]
+index-strategy = "unsafe-best-match"
+# Mirrors Isaac Lab's [tool.uv].override-dependencies (not inherited from the wheel)
+dependency-overrides = { packaging = ">=20,<27" }
+
+[feature.train.tasks]
+smoke-se = "python iekf_jax/learning/collect_dataset.py --task=PositionBased-Go2-Rough-Blind --task_package=position_based_locomotion_isaaclab.tasks --num_envs=4 --checkpoint=logs/rsl_rl/rough_direct/concurrent_symm/model_7999.pt --max_steps=300 --warmup_steps=50 --dataset_path=/tmp/se_smoke.pt --init_iekf_from_gt --accel_mode=raw --disable_contact_filter --contact_noise_scale=1.0"
+
+[environments]
+# `pixi shell` (no -e) activates ROS 2 lyrical
+default = ["common", "lyrical"]
+train = ["train"]
+humble = ["common", "humble"]
+lyrical = ["common", "lyrical"]
